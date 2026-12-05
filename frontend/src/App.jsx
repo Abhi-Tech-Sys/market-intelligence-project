@@ -355,7 +355,7 @@ function OverallSignalBanner({ predictions, latestData }) {
 function MarketPositionCard({ latestData }) {
   const low52  = latestData?.low_52w  ?? 22231.80
   const high52 = latestData?.high_52w ?? 26328.55
-  const current = latestData?.close   ?? 25884.50
+  const current = latestData?.live_price ?? latestData?.close ?? 25884.50
 
   // Position percentage within 52-week range (0–100)
   const pct = Math.min(100, Math.max(0,
@@ -625,10 +625,11 @@ function App() {
   const [predictions, setPredictions] = useState(null)
   const [latestData, setLatestData] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState(null)
   const [activeTab, setActiveTab] = useState('forecast') // 'forecast' | 'charts'
 
-  async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 25000) {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
@@ -652,8 +653,8 @@ function App() {
       try {
         const ts = Date.now()
         const [predRes, latestRes] = await Promise.all([
-          fetchWithTimeout(`${API_BASE}/predict?t=${ts}`, { cache: 'no-store' }, 15000),
-          fetchWithTimeout(`${API_BASE}/latest-data?t=${ts}`, { cache: 'no-store' }, 15000),
+          fetchWithTimeout(`${API_BASE}/predict?t=${ts}`, { cache: 'no-store' }, 25000),
+          fetchWithTimeout(`${API_BASE}/latest-data?t=${ts}`, { cache: 'no-store' }, 25000),
         ])
         if (!predRes.ok || !latestRes.ok) {
           throw new Error('Server returned an error status')
@@ -683,9 +684,24 @@ function App() {
     )
   }
 
-  // Load automatically on startup
+  async function handleManualSync() {
+    if (syncing) return
+    setSyncing(true)
+    try {
+      await fetchWithTimeout(`${API_BASE}/refresh-data`, { method: 'POST', cache: 'no-store' }, 45000)
+      await loadMarketData()
+    } catch (err) {
+      console.error('Manual sync failed:', err)
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  // Load automatically on startup and keep synced every 5 minutes while open
   useEffect(() => {
     loadMarketData()
+    const timer = setInterval(loadMarketData, 5 * 60 * 1000)
+    return () => clearInterval(timer)
   }, [])
 
   // ── Loading Screen ──────────────────────────────────────────────────
@@ -738,45 +754,61 @@ function App() {
         <header className="mb-5 flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
           <div>
             <div className="flex items-center gap-2.5 mb-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span className={`w-2.5 h-2.5 rounded-full animate-pulse ${latestData?.market_open ? 'bg-emerald-400' : 'bg-cyan-400'}`} />
               <span className="text-xs font-mono uppercase tracking-widest text-cyan-400 font-bold">
-                Live Analysis Feed
+                {latestData?.market_open ? 'Live NSE Session • Auto-Synced' : 'Auto-Synced Market Feed'}
               </span>
             </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-100">
               NIFTY 50 Intelligence
             </h1>
-            <p className="text-sm text-slate-400 mt-1">
-              Data through{' '}
-              <span className="text-slate-200 font-mono font-semibold">
-                {predictions?.based_on_data_through || '—'}
-              </span>{' '}
-              (Official NSE Market Close)
+            <p className="text-sm text-slate-400 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                Model data through{' '}
+                <span className="text-slate-200 font-mono font-semibold">
+                  {predictions?.based_on_data_through || '—'}
+                </span>
+              </span>
+              {latestData?.live_timestamp && (
+                <span className="text-xs font-mono text-emerald-400">
+                  • Spot updated: {latestData.live_timestamp}
+                </span>
+              )}
             </p>
           </div>
 
-          {/* Simple Tab Toggle */}
-          <div className="flex items-center gap-2 p-1.5 bg-slate-900 rounded-2xl border border-slate-800">
+          <div className="flex flex-wrap items-center gap-3">
             <button
-              onClick={() => setActiveTab('forecast')}
-              className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
-                activeTab === 'forecast'
-                  ? 'bg-cyan-500 text-slate-950 shadow-md font-extrabold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
+              onClick={handleManualSync}
+              disabled={syncing}
+              className="px-3.5 py-2.5 rounded-xl text-xs font-mono font-bold bg-slate-900 border border-slate-700 hover:border-cyan-400 text-slate-200 hover:text-cyan-300 transition-all disabled:opacity-50"
             >
-              <span>📈</span> Market Forecast & Signals
+              {syncing ? '↻ Syncing…' : '↻ Sync Now'}
             </button>
-            <button
-              onClick={() => setActiveTab('charts')}
-              className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
-                activeTab === 'charts'
-                  ? 'bg-cyan-500 text-slate-950 shadow-md font-extrabold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <span>📊</span> Live Charts & Fundamentals
-            </button>
+
+            {/* Simple Tab Toggle */}
+            <div className="flex items-center gap-2 p-1.5 bg-slate-900 rounded-2xl border border-slate-800">
+              <button
+                onClick={() => setActiveTab('forecast')}
+                className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
+                  activeTab === 'forecast'
+                    ? 'bg-cyan-500 text-slate-950 shadow-md font-extrabold'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <span>📈</span> Market Forecast & Signals
+              </button>
+              <button
+                onClick={() => setActiveTab('charts')}
+                className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
+                  activeTab === 'charts'
+                    ? 'bg-cyan-500 text-slate-950 shadow-md font-extrabold'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <span>📊</span> Live Charts & Fundamentals
+              </button>
+            </div>
           </div>
         </header>
 
@@ -791,20 +823,20 @@ function App() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-lg flex flex-col justify-between">
                   <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
-                    NIFTY 50 Closing Level
+                    {latestData.market_open ? 'NIFTY 50 Live Level' : 'NIFTY 50 Closing Level'}
                   </span>
                   <span className="text-3xl sm:text-4xl font-black font-mono text-emerald-300 my-2">
-                    ₹{latestData.close.toLocaleString()}
+                    ₹{(latestData.live_price ?? latestData.close).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                   <div className="flex items-center justify-between text-sm pt-2 border-t border-slate-800">
-                    <span className="text-slate-400">Latest Day Change:</span>
+                    <span className="text-slate-400">{latestData.market_open ? 'Live Day Change:' : 'Latest Day Change:'}</span>
                     <span
                       className={`font-mono font-bold ${
-                        latestData.daily_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                        (latestData.live_change_pct ?? latestData.daily_return_pct) >= 0 ? 'text-emerald-400' : 'text-rose-400'
                       }`}
                     >
-                      {latestData.daily_return_pct >= 0 ? '+' : ''}
-                      {latestData.daily_return_pct}%
+                      {(latestData.live_change_pct ?? latestData.daily_return_pct) >= 0 ? '+' : ''}
+                      {latestData.live_change_pct ?? latestData.daily_return_pct}%
                     </span>
                   </div>
                 </div>
