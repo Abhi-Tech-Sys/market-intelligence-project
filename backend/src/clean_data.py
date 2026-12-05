@@ -1,3 +1,8 @@
+"""Clean raw NIFTY 50 Yahoo Finance CSV into a flat OHLCV time series.
+Reads backend/data/raw/nifty50_yahoo_raw.csv and writes
+backend/data/processed/nifty50_clean.csv with a Volume_Missing flag.
+"""
+
 import pandas as pd
 import numpy as np
 from pathlib import Path

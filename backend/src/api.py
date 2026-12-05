@@ -1,3 +1,8 @@
+"""FastAPI backend for NIFTY 50 Market Intelligence.
+Loads engineered features (nifty50_features.csv) and 1d/5d/20d Random Forest models,
+keeps market snapshots fresh, and exposes /predict, /latest-data, /chart-data, and /refresh-data.
+"""
+
 from datetime import datetime, timedelta
 import os
 import subprocess
@@ -223,6 +228,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Load engineered feature matrix and 1d/5d/20d Random Forest classifiers at startup
 features_df = _load_features()
 
 models = {}
@@ -334,19 +340,31 @@ def latest_data():
     }
 
 
+def _safe_round(row, col: str, digits: int = 2) -> float | None:
+    if col not in row or pd.isna(row[col]):
+        return None
+    return round(float(row[col]), digits)
+
+
 @app.get("/chart-data")
 def chart_data(days: int = 60):
-    """Returns historical NIFTY 50 closing prices and moving averages for on-page charting."""
+    """Returns historical NIFTY 50 OHLC, moving averages, and RSI for native charting."""
     if features_df is None:
         raise HTTPException(status_code=500, detail="Feature data not loaded on server.")
 
-    tail_df = features_df.tail(min(max(days, 15), 180))
+    tail_df = features_df.tail(min(max(days, 15), 365))
     points = [
         {
             "date": str(row["Date"].date()),
+            "open": _safe_round(row, "Open", 2),
+            "high": _safe_round(row, "High", 2),
+            "low": _safe_round(row, "Low", 2),
             "close": round(float(row["Close"]), 2),
-            "ma_10": round(float(row["MA_10"]), 2) if "MA_10" in row and not pd.isna(row["MA_10"]) else None,
-            "ma_50": round(float(row["MA_50"]), 2) if "MA_50" in row and not pd.isna(row["MA_50"]) else None,
+            "ma_10": _safe_round(row, "MA_10", 2),
+            "ma_20": _safe_round(row, "MA_20", 2),
+            "ma_50": _safe_round(row, "MA_50", 2),
+            "rsi_14": _safe_round(row, "RSI_14", 1),
+            "daily_return_pct": _safe_round(row, "Daily_Return_Pct", 2),
         }
         for _, row in tail_df.iterrows()
     ]

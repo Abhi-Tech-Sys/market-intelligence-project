@@ -1,3 +1,8 @@
+"""Train chronological 80/20 baselines and Random Forest classifiers for 1d, 5d, and 20d.
+Reads backend/data/processed/nifty50_features.csv and exports serialized models to
+backend/models/rf_model_{1d,5d,20d}.joblib.
+"""
+
 import pandas as pd
 import numpy as np
 import joblib

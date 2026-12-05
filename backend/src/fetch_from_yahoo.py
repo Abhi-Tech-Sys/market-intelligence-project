@@ -1,3 +1,8 @@
+"""Fetch daily NIFTY 50 (^NSEI) OHLCV history from Yahoo Finance (2007-present).
+Synthesizes the latest completed intraday session if Yahoo's daily bar lags,
+and writes raw output to backend/data/raw/nifty50_yahoo_raw.csv.
+"""
+
 import yfinance as yf
 import pandas as pd
 from pathlib import Path

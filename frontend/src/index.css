@@ -3,159 +3,109 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    /* Smooth fluid scaling across mobile (~15px), laptops (~16px), and widescreen (~16.75px) */
+    font-size: clamp(15px, 0.16vw + 13.85px, 16.75px);
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-    background-color: #0b0f19;
-    color: #f1f5f9;
+    background-color: #000000;
+    color: #f8fafc;
     min-height: 100vh;
-    background-image: 
-      radial-gradient(at 10% 10%, rgba(14, 165, 233, 0.08) 0px, transparent 50%),
-      radial-gradient(at 90% 90%, rgba(99, 102, 241, 0.06) 0px, transparent 50%);
-    background-attachment: fixed;
+    overflow-x: hidden;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
   }
-  
+
   code, pre, .font-mono {
     font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
   }
 }
 
-/* ================================================================
-   ANIMATIONS — Make the UI feel alive and dynamic
-   ================================================================ */
-
-/* Tab/section fade-in on mount */
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* ── True OLED + Frosted Glass Primitives (Option B) ─────────────────── */
+.obsidian-glass {
+  background: linear-gradient(180deg, rgba(16, 17, 23, 0.72) 0%, rgba(4, 4, 7, 0.90) 100%);
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+    0 24px 60px -24px rgba(0, 0, 0, 0.95);
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+.fluid-card {
+  padding: clamp(1.15rem, 1.35vw, 1.65rem);
 }
 
-/* Staggered card entry — each card slides up with a slight delay */
-@keyframes cardEntrance {
-  from {
-    opacity: 0;
-    transform: translateY(24px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+  --mouse-x: 50%;
+  --mouse-y: 50%;
+  --spotlight-color: rgba(99, 102, 241, 0.13);
 }
 
-/* Subtle continuous glow pulse on the stat numbers */
-@keyframes glowPulse {
-  0%, 100% { text-shadow: 0 0 8px currentColor; }
-  50%       { text-shadow: 0 0 20px currentColor, 0 0 40px currentColor; }
+.spotlight-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 240ms ease;
+  background: radial-gradient(
+    420px circle at var(--mouse-x) var(--mouse-y),
+    var(--spotlight-color),
+    transparent 65%
+  );
+  z-index: 0;
 }
 
-/* Ticker scan-line shimmer on the header bar */
-@keyframes scanLine {
-  0%   { background-position: -200% center; }
-  100% { background-position: 200% center; }
+.spotlight-card:hover::before {
+  opacity: 1;
 }
 
-/* Soft border glow breathe */
-@keyframes borderBreathe {
-  0%, 100% { box-shadow: 0 0 0px rgba(6, 182, 212, 0); }
-  50%       { box-shadow: 0 0 16px rgba(6, 182, 212, 0.2); }
+.spotlight-card > * {
+  position: relative;
+  z-index: 1;
 }
 
-/* ================================================================
-   UTILITY CLASSES
-   ================================================================ */
-
-.animate-fadeInUp {
-  animation: fadeInUp 0.45s ease-out both;
+/* ── Skeleton Shimmer ────────────────────────────────────────────────── */
+@keyframes shimmerSlide {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
 }
 
-.animate-fadeIn {
-  animation: fadeIn 0.35s ease-out both;
-}
-
-/* Card entrance — apply to each horizon card */
-.card-enter-1 { animation: cardEntrance 0.5s ease-out 0.05s both; }
-.card-enter-2 { animation: cardEntrance 0.5s ease-out 0.15s both; }
-.card-enter-3 { animation: cardEntrance 0.5s ease-out 0.25s both; }
-
-/* Content swap fade (trader ↔ quant toggle) */
-.content-swap-enter {
-  animation: fadeInUp 0.25s ease-out both;
-}
-
-/* Glow on key numbers */
-.stat-glow {
-  animation: glowPulse 3s ease-in-out infinite;
-}
-
-/* Breathe border on active cards */
-.card-breathe {
-  animation: borderBreathe 4s ease-in-out infinite;
-}
-
-/* Scan-line shimmer bar */
-.shimmer-bar {
+.skeleton-shimmer {
   background: linear-gradient(
     90deg,
-    transparent 0%,
-    rgba(6, 182, 212, 0.15) 50%,
-    transparent 100%
+    rgba(255, 255, 255, 0.03) 25%,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(255, 255, 255, 0.03) 75%
   );
   background-size: 200% 100%;
-  animation: scanLine 3s linear infinite;
-}
-
-/* ================================================================
-   LAYOUT UTILITIES
-   ================================================================ */
-
-/* Force equal-height card rows */
-.cards-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1.25rem;
-  align-items: stretch;
-}
-
-@media (max-width: 900px) {
-  .cards-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 600px) {
-  .cards-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Fixed-height card content area — prevents collapse on toggle */
-.card-content-area {
-  min-height: 320px;
-  display: flex;
-  flex-direction: column;
+  animation: shimmerSlide 1.6s ease-in-out infinite;
 }
 
 /* Custom scrollbars */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #0f172a; }
-::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #475569; }
+::-webkit-scrollbar-track { background: #000000; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
 
-/* Range input styling */
-input[type="range"] {
-  height: 6px;
-  border-radius: 3px;
-  outline: none;
-  cursor: pointer;
+@media (prefers-reduced-motion: reduce) {
+  .spotlight-card::before,
+  .skeleton-shimmer {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
-

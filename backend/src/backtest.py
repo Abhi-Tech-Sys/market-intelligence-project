@@ -1,3 +1,8 @@
+"""Simulate a leakage-free cash-or-long strategy on the held-out 20% test window.
+Acts on prior-day 1d Random Forest (+1) signals and writes equity curve output to
+reports/backtest_chart.png.
+"""
+
 import pandas as pd
 import numpy as np
 import joblib

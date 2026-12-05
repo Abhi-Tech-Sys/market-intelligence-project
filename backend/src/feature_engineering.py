@@ -1,3 +1,8 @@
+"""Compute 12 technical indicators and +/-1.29% multi-horizon target labels.
+Reads backend/data/processed/nifty50_clean.csv and outputs
+backend/data/processed/nifty50_features.csv for training and inference.
+"""
+
 import pandas as pd
 import numpy as np
 from pathlib import Path
