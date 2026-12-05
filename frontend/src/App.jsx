@@ -12,6 +12,19 @@ import { getOverallVerdict } from './data/marketMetadata'
 const API_BASE = (import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000').replace(/\/+$/, '')
 const IS_LOCAL = API_BASE.includes('localhost') || API_BASE.includes('127.0.0.1')
 
+function format24hTo12h(hour, minute) {
+  const hNum = Number(hour)
+  const period = hNum >= 12 ? 'PM' : 'AM'
+  const h12 = hNum % 12 === 0 ? 12 : hNum % 12
+  return `${h12}:${String(minute).padStart(2, '0')} ${period}`
+}
+
+function formatLiveTimestamp12h(rawTimestamp) {
+  if (!rawTimestamp || typeof rawTimestamp !== 'string') return ''
+  // Converts "YYYY-MM-DD HH:MM IST" into "YYYY-MM-DD h:mm AM/PM IST"
+  return rawTimestamp.replace(/\b(\d{1,2}):(\d{2})\s*IST\b/i, (_, h, m) => `${format24hTo12h(h, m)} IST`)
+}
+
 function getIstMarketClock() {
   const now = new Date()
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -31,7 +44,7 @@ function getIstMarketClock() {
   const isOpen = isWeekday && totalMins >= 9 * 60 + 15 && totalMins <= 15 * 60 + 30
   return {
     isOpen,
-    clockLabel: `${map.hour}:${map.minute} IST`,
+    clockLabel: `${format24hTo12h(hour, minute)} IST`,
   }
 }
 
@@ -285,9 +298,10 @@ function App() {
                     {predictions?.based_on_data_through || '—'}
                   </span>
                 </span>
-                {latestData?.live_timestamp && (
+                {latestData?.live_timestamp && !latestData.live_timestamp.endsWith('Close') && (
                   <span className="text-emerald-400">
-                    · Spot {latestData.live_timestamp}
+                    · {isMarketLive ? 'Live quote' : 'Last intraday quote'}:{' '}
+                    {formatLiveTimestamp12h(latestData.live_timestamp)}
                   </span>
                 )}
               </p>

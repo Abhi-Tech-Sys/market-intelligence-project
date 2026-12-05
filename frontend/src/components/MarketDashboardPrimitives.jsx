@@ -1,46 +1,141 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { CheckCircle2, HelpCircle, Info, AlertCircle, X } from 'lucide-react'
 
 export function InfoTip({ text, label = 'Explain this metric', align = 'left', side = 'bottom' }) {
   const [open, setOpen] = useState(false)
-  const posClass = `${side === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'} ${
-    align === 'right' ? 'right-0' : 'left-0'
-  }`
+  const [coords, setCoords] = useState({ top: 0, left: 0, placement: side })
+  const triggerRef = useRef(null)
+  const tooltipRef = useRef(null)
+  const closeTimerRef = useRef(null)
+
+  const updatePosition = useCallback(() => {
+    const el = triggerRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const tipWidth = Math.min(256, window.innerWidth - 24)
+    const desiredLeft = align === 'right' ? rect.right - tipWidth : rect.left
+    const clampedLeft = Math.min(
+      Math.max(12, desiredLeft),
+      window.innerWidth - tipWidth - 12
+    )
+
+    let placement = side
+    if (side === 'bottom' && rect.bottom + 120 > window.innerHeight && rect.top > 130) {
+      placement = 'top'
+    } else if (side === 'top' && rect.top - 120 < 12 && window.innerHeight - rect.bottom > 130) {
+      placement = 'bottom'
+    }
+
+    setCoords({
+      top: placement === 'top' ? rect.top - 8 : rect.bottom + 8,
+      left: clampedLeft,
+      placement,
+      width: tipWidth,
+    })
+  }, [align, side])
+
+  const scheduleOpen = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+    updatePosition()
+    setOpen(true)
+  }
+
+  const scheduleClose = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+    closeTimerRef.current = setTimeout(() => setOpen(false), 110)
+  }
+
+  useLayoutEffect(() => {
+    if (open) updatePosition()
+  }, [open, updatePosition])
+
+  useEffect(() => {
+    if (!open) return undefined
+    const onResizeOrScroll = () => updatePosition()
+    const onPointerDown = (e) => {
+      if (
+        triggerRef.current?.contains(e.target) ||
+        tooltipRef.current?.contains(e.target)
+      ) {
+        return
+      }
+      setOpen(false)
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('resize', onResizeOrScroll)
+    window.addEventListener('scroll', onResizeOrScroll, true)
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('resize', onResizeOrScroll)
+      window.removeEventListener('scroll', onResizeOrScroll, true)
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open, updatePosition])
+
+  useEffect(() => () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+  }, [])
 
   return (
     <span
       className="relative inline-flex items-center align-middle"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
+      onMouseEnter={scheduleOpen}
+      onMouseLeave={scheduleClose}
     >
       <button
+        ref={triggerRef}
         type="button"
         aria-label={label}
+        aria-expanded={open}
         onClick={(e) => {
           e.stopPropagation()
-          setOpen((v) => !v)
+          if (!open) {
+            updatePosition()
+            setOpen(true)
+          } else {
+            setOpen(false)
+          }
         }}
-        onBlur={() => setOpen(false)}
         className="text-slate-500 hover:text-indigo-300 focus:text-indigo-300 transition-colors p-0.5 rounded-full focus:outline-none"
       >
         <HelpCircle className="w-3.5 h-3.5" />
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.span
-            initial={{ opacity: 0, y: side === 'top' ? 4 : -4, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: side === 'top' ? 4 : -4, scale: 0.97 }}
-            transition={{ duration: 0.14 }}
-            onClick={(e) => e.stopPropagation()}
-            role="tooltip"
-            className={`absolute ${posClass} z-30 w-56 sm:w-64 p-3 rounded-xl bg-[#0a0b10]/95 backdrop-blur-xl border border-white/[0.16] text-xs font-sans font-normal normal-case tracking-normal text-slate-200 leading-relaxed shadow-2xl pointer-events-auto text-left`}
-          >
-            {text}
-          </motion.span>
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                ref={tooltipRef}
+                initial={{ opacity: 0, y: coords.placement === 'top' ? 4 : -4, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: coords.placement === 'top' ? 4 : -4, scale: 0.97 }}
+                transition={{ duration: 0.14 }}
+                onMouseEnter={scheduleOpen}
+                onMouseLeave={scheduleClose}
+                onClick={(e) => e.stopPropagation()}
+                role="tooltip"
+                style={{
+                  position: 'fixed',
+                  top: coords.top,
+                  left: coords.left,
+                  width: coords.width || 256,
+                  transform: coords.placement === 'top' ? 'translateY(-100%)' : 'none',
+                  zIndex: 9999,
+                }}
+                className="p-3 rounded-xl bg-[#0a0b10]/95 backdrop-blur-xl border border-white/[0.18] text-xs font-sans font-normal normal-case tracking-normal text-slate-200 leading-relaxed shadow-2xl pointer-events-auto text-left"
+              >
+                {text}
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </span>
   )
 }
